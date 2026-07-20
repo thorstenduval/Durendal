@@ -1,0 +1,8 @@
+# GitLab CI/CD Configuration
+stages:
+  - build
+
+build-job:
+  stage: build
+  script:
+    - echo "Generic build/verification step..."
