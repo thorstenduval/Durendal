@@ -22,3 +22,13 @@ Icon\r
 *.swp
 *.swo
 *~
+
+# Build output
+build/
+*.log
+
+# BREW SDK bulk (only extracted_headers/Inc is tracked)
+brew11/*
+!brew11/extracted_headers/
+brew11/extracted_headers/*
+!brew11/extracted_headers/Inc/
