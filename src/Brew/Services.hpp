@@ -29,6 +29,8 @@ public:
     // Draw part of an image (source rect in image pixels) at dx,dy. rop = AEERasterOp.
     void DrawImage(const HostImage& im, int dx, int dy, int sx, int sy, int sw, int sh, int rop);
     void FillRect(int x, int y, int w, int h, uint32_t rgbval);
+    // Raw RGB565 rows (pitch in bytes). keyed: 0xF81F (magenta) is left transparent.
+    void BlitRGB565(const uint8_t* src, int pitch, int sw, int sh, int sx, int sy, int cx, int cy, int dx, int dy, bool keyed);
     void FrameRect(int x, int y, int w, int h, uint32_t rgbval);
     void InvertRect(int x, int y, int w, int h);
     void DrawLine(int x0, int y0, int x1, int y1, uint32_t rgbval);

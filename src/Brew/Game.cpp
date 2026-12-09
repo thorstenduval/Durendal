@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -31,9 +32,9 @@ static fs::path FindByExt(const fs::path& dir, const std::string& ext, bool recu
 
 // Required layout (BREW applet directory):
 //   <dir>/<name>.mif
-//   <dir>/<name>/<name>.mod
-//   <dir>/<name>/<name>.bar
-// Missing any of them is an error; `error` says which.
+//   <dir>/<name>/            holds exactly one .mod (preferably <name>.mod) plus the game's data
+//   <dir>/<name>/<name>.bar  optional: many games ship their own resource packs instead
+// Anything else is an error, and `error` says what to fix.
 static fs::path FindCI(const fs::path& dir, const std::string& file) {
     std::error_code ec;
     for (auto& e : fs::directory_iterator(dir, ec)) if (Lower(e.path().filename().string()) == Lower(file)) return e.path();
@@ -53,11 +54,21 @@ GameFiles FindGame(const std::string& input) {
     if (!fs::exists(mif, ec)) { g.error = "'" + mif.string() + "' does not exist"; return g; }
     std::string stem = mif.stem().string();
     fs::path folder = FindCI(mif.parent_path(), stem);
-    if (folder.empty() || !fs::is_directory(folder, ec)) { g.error = "missing folder '" + stem + "/' next to " + mif.filename().string(); return g; }
-    fs::path mod = FindCI(folder, stem + ".mod"), bar = FindCI(folder, stem + ".bar");
-    if (mod.empty()) { g.error = "missing " + stem + "/" + stem + ".mod"; return g; }
-    if (bar.empty()) { g.error = "missing " + stem + "/" + stem + ".bar"; return g; }
-    g.mif = mif.string(); g.mod = mod.string(); g.bar = bar.string(); g.name = stem; g.ok = true;
+    if (folder.empty() || !fs::is_directory(folder, ec)) {
+        g.error = "missing folder '" + stem + "/' next to " + mif.filename().string();
+        if (!FindCI(mif.parent_path(), stem + ".zip").empty()) g.error += " (found " + stem + ".zip: extract it into " + stem + "/)";
+        return g;
+    }
+    fs::path mod = FindCI(folder, stem + ".mod");
+    if (mod.empty()) {   // game-specific module name: accept it only if it is unambiguous
+        std::vector<fs::path> mods;
+        for (auto& e : fs::directory_iterator(folder, ec)) if (e.is_regular_file(ec) && Lower(e.path().extension().string()) == ".mod") mods.push_back(e.path());
+        if (mods.empty()) { g.error = "no .mod file in " + stem + "/"; return g; }
+        if (mods.size() > 1) { g.error = "several .mod files in " + stem + "/ and none named " + stem + ".mod"; return g; }
+        mod = mods[0];
+    }
+    if (fs::file_size(mod, ec) < 64) { g.error = "'" + mod.filename().string() + "' is too small to be a BREW module"; return g; }
+    g.mif = mif.string(); g.mod = mod.string(); g.bar = FindCI(folder, stem + ".bar").string(); g.name = stem; g.ok = true;
     return g;
 }
 

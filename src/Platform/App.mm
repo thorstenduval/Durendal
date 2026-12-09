@@ -249,7 +249,7 @@ uint32_t AvkFromEvent(NSEvent* e) {
     GameFiles g = FindGame(path.UTF8String);
     if (!g.ok) {
         NSAlert* a = [NSAlert new]; a.messageText = @"Not a BREW applet";
-        a.informativeText = [NSString stringWithFormat:@"Cannot load %@:\n%s\n\nExpected name.mif next to a name/ folder containing name.mod and name.bar.", path.lastPathComponent, g.error.c_str()];
+        a.informativeText = [NSString stringWithFormat:@"Cannot load %@:\n%s\n\nExpected name.mif next to a name/ folder containing the game's .mod file.", path.lastPathComponent, g.error.c_str()];
         [a runModal]; return NO;
     }
     game = g;

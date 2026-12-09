@@ -7,6 +7,7 @@
 #import <ImageIO/ImageIO.h>
 #import <Foundation/Foundation.h>
 #include <algorithm>
+#include <map>
 #include <cstring>
 
 namespace durendal {
@@ -89,6 +90,22 @@ void Display::FillRect(int x, int y, int w, int h, uint32_t rgb) {
     CGContextSetFillColorWithColor(p_->ctx, c);
     CGContextFillRect(p_->ctx, CGRectMake(x, y, w, h));
     CGColorRelease(c);
+}
+void Display::BlitRGB565(const uint8_t* src, int pitch, int sw, int sh, int sx, int sy, int cx, int cy, int dx, int dy, bool keyed) {
+    for (int y = 0; y < cy; y++) {
+        int syy = sy + y, dyy = dy + y;
+        if (syy < 0 || syy >= sh || dyy < 0 || dyy >= p_->h) continue;
+        const uint8_t* row = src + (size_t)syy * pitch;
+        uint32_t* out = (uint32_t*)p_->pixels + (size_t)dyy * p_->w;
+        for (int x = 0; x < cx; x++) {
+            int sxx = sx + x, dxx = dx + x;
+            if (sxx < 0 || sxx >= sw || dxx < 0 || dxx >= p_->w) continue;
+            uint16_t v = (uint16_t)(row[2 * sxx] | (row[2 * sxx + 1] << 8));
+            if (keyed && v == 0xF81F) continue;
+            uint32_t r = ((v >> 11) & 31) * 255 / 31, g = ((v >> 5) & 63) * 255 / 63, b = (v & 31) * 255 / 31;
+            out[dxx] = 0xFF000000u | (r << 16) | (g << 8) | b;
+        }
+    }
 }
 void Display::FrameRect(int x, int y, int w, int h, uint32_t rgb) {
     CGColorRef c = MakeColor(p_->cs, rgb);
@@ -431,24 +448,37 @@ void BindDisplayMethods(Object& o, Runtime& rt, Display& D) {
         R->WriteU16(a.u(1), (uint16_t)(x + inset)); R->WriteU16(a.u(1) + 2, (uint16_t)(y + inset));
         R->WriteU16(a.u(1) + 4, (uint16_t)(w - 2 * inset)); R->WriteU16(a.u(1) + 6, (uint16_t)(h - 2 * inset));
         return (uint32_t)inset; });
-    o.On("BitBlt", [R, P](Args& a) {
-        // (po, xd, yd, cx, cy, pbm, xs, ys, rop). A native bitmap here is the IBitmap-less device format:
-        // we accept AEEBitmap-style headers {u16 cx, cy, u16 depth(bpp), u16 pitch, ptr pixels}.
-        uint32_t bm = a.u(5);
-        if (!bm) return 0u;
-        int bw = R->ReadU16(bm), bh = R->ReadU16(bm + 2), bpp = R->ReadU16(bm + 4), pitch = R->ReadU16(bm + 6);
-        uint32_t px = R->ReadU32(bm + 8);
-        if (!px || (bpp != 16 && bpp != 32 && bpp != 8) || bw <= 0 || bh <= 0) { R->Log("[display] BitBlt: unsupported bitmap (%dx%d, %d bpp)", bw, bh, bpp); return 0u; }
-        int xs = a.s(6);
-        int ysrc = a.s(7), cx = std::min(a.s(3), bw - xs), cy = std::min(a.s(4), bh - ysrc);
-        for (int y = 0; y < cy; y++) for (int x = 0; x < cx; x++) {
-            uint32_t rgb;
-            uint32_t base = px + (ysrc + y) * pitch;
-            if (bpp == 16) { uint16_t v = R->ReadU16(base + 2 * (xs + x)); rgb = RGBV(((v >> 11) & 31) * 255 / 31, ((v >> 5) & 63) * 255 / 63, (v & 31) * 255 / 31); }
-            else if (bpp == 32) { uint32_t v = R->ReadU32(base + 4 * (xs + x)); rgb = RGBV((v >> 16) & 255, (v >> 8) & 255, v & 255); }
-            else { uint8_t g = R->ReadU8(base + xs + x); rgb = RGBV(g, g, g); }
-            P->FillRect(a.s(1) + x, a.s(2) + y, 1, 1, rgb);
+    // IDISPLAY_BitBlt: pbmSource is raw BMP data starting at BITMAPFILEHEADER (no AEE header).
+    // Decoded images are cached by content hash, since games blit the same buffer every frame.
+    auto cache = std::make_shared<std::map<uint64_t, std::shared_ptr<HostImage>>>();
+    o.On("BitBlt", [R, P, cache](Args& a) {
+        uint32_t src = a.u(5);
+        if (!src) return 0u;
+        if (R->ReadU8(src) != 'B' || R->ReadU8(src + 1) != 'M') {
+            // Device bitmap used by some handset builds: {int height; int width; void* pixels}, RGB565, rows packed.
+            int bh = (int)R->ReadU32(src), bw = (int)R->ReadU32(src + 4); uint32_t px = R->ReadU32(src + 8);
+            if (bh <= 0 || bw <= 0 || bh > 2048 || bw > 2048 || !px) { R->Log("[display] BitBlt: unrecognised source bitmap at 0x%08x", src); return 0u; }
+            int cx = a.s(3), cy = a.s(4);
+            if (cx < 0 || cx > bw) cx = bw;
+            if (cy < 0 || cy > bh) cy = bh;
+            auto rows = R->ReadBytes(px, (size_t)bw * bh * 2);
+            uint32_t rop = a.u(8);   // AEE_RO_MASK(4)/TRANSPARENT(7) treat magenta as see-through
+            P->BlitRGB565(rows.data(), bw * 2, bw, bh, a.s(6), a.s(7), cx, cy, a.s(1), a.s(2), rop == 4 || rop == 7);
+            return 0u;
         }
+        uint32_t size = R->ReadU32(src + 2);
+        if (size < 54 || size > (8u << 20)) { R->Log("[display] BitBlt: bad BMP size %u", size); return 0u; }
+        std::vector<uint8_t> bytes = R->ReadBytes(src, size);
+        uint64_t h = 1469598103934665603ull;
+        for (uint8_t c : bytes) { h ^= c; h *= 1099511628211ull; }
+        auto& im = (*cache)[h];
+        if (!im) { if (cache->size() > 128) { cache->clear(); } im = P->Decode(bytes.data(), bytes.size(), "image/bmp"); (*cache)[h] = im; }
+        if (!im) { R->Log("[display] BitBlt: BMP decode failed"); return 0u; }
+        int xs = a.s(6), ys = a.s(7);
+        int cx = a.s(3), cy = a.s(4);
+        if (cx < 0 || cx > im->w) cx = im->w;
+        if (cy < 0 || cy > im->h) cy = im->h;
+        P->DrawImage(*im, a.s(1), a.s(2), xs, ys, cx, cy, (int)a.u(8));
         return 0u; });
 }
 
