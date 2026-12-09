@@ -38,6 +38,7 @@ int SoundEngine::Play(const std::vector<uint8_t>& data, Kind kind, float volume,
     @autoreleasepool {
         if (data.empty()) return 0;
         NSData* nd = [NSData dataWithBytes:data.data() length:data.size()];
+        if (const char* dump = getenv("DURENDAL_DUMP_SOUND")) { [nd writeToFile:[NSString stringWithFormat:@"%s.%d", dump, played] atomically:YES]; }
         Impl::Voice v; v.vol = volume;
         float vol = muted ? 0 : volume * master;
         NSError* err = nil;
