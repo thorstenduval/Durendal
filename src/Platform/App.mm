@@ -249,7 +249,7 @@ uint32_t AvkFromEvent(NSEvent* e) {
     GameFiles g = FindGame(path.UTF8String);
     if (!g.ok) {
         NSAlert* a = [NSAlert new]; a.messageText = @"Not a BREW applet";
-        a.informativeText = [NSString stringWithFormat:@"Could not find a .mif and .mod for\n%@", path];
+        a.informativeText = [NSString stringWithFormat:@"Cannot load %@:\n%s\n\nExpected name.mif next to a name/ folder containing name.mod and name.bar.", path.lastPathComponent, g.error.c_str()];
         [a runModal]; return NO;
     }
     game = g;
@@ -332,7 +332,7 @@ uint32_t AvkFromEvent(NSEvent* e) {
 - (void)openDocument:(id)s {
     NSOpenPanel* p = [NSOpenPanel openPanel];
     p.canChooseFiles = YES; p.canChooseDirectories = YES; p.allowsMultipleSelection = NO;
-    p.message = @"Choose a BREW applet (.mif / .mod) or a folder containing one";
+    p.message = @"Choose a BREW applet (.mif, with its name/ folder holding .mod and .bar)";
     if ([p runModal] == NSModalResponseOK) [self openGame:p.URL.path];
 }
 - (void)restart:(id)s {
@@ -517,7 +517,7 @@ uint32_t AvkFromEvent(NSEvent* e) {
     NSString* path = opt.gamePath.empty() ? nil : [NSString stringWithUTF8String:opt.gamePath.c_str()];
     if (!path) path = [NSUserDefaults.standardUserDefaults stringForKey:@"lastGame"];
     if (path && [NSFileManager.defaultManager fileExistsAtPath:path]) [self openGame:path];
-    else { self.view.overlay = @"Drop a .mif / .mod here\nor choose File ▸ Open Applet"; [self.view setNeedsDisplay:YES]; }
+    else { self.view.overlay = @"Drop a .mif here\nor choose File ▸ Open Applet"; [self.view setNeedsDisplay:YES]; }
 }
 - (BOOL)application:(NSApplication*)a openFile:(NSString*)f {
     // A path given on the command line is also delivered here by Cocoa; it is opened at launch already.

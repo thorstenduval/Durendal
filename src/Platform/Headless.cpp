@@ -22,7 +22,7 @@ uint32_t KeyFromName(const std::string& n) {
 
 int RunHeadless(Options o) {
     GameFiles g = FindGame(o.gamePath);
-    if (!g.ok) { std::fprintf(stderr, "error: cannot find .mif/.mod for '%s'\n", o.gamePath.c_str()); return 1; }
+    if (!g.ok) { std::fprintf(stderr, "error: %s\n", g.error.c_str()); return 1; }
     Runtime rt(o.device);
     rt.verbose = o.verbose; rt.trace_calls = o.traceHle;
     if (!rt.Init()) { std::fprintf(stderr, "error: runtime init failed\n"); return 1; }

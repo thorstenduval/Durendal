@@ -10,7 +10,7 @@ A BREW 1.1 emulator for macOS. ARM/Thumb guest code runs on [Unicorn](https://ww
 - **Headless mode** with a deterministic virtual clock, scripted keys and screenshots, for testing.
 
 ## Build
-Requires CMake, pkg-config, Unicorn 2 (e.g. `port install unicorn`) and the Xcode command line tools. BREW SDK headers are expected in `brew11/extracted_headers/Inc`.
+Requires CMake, pkg-config, Unicorn 2 (e.g. `port install unicorn`) and the Xcode command line tools. A game must be laid out as `name.mif` beside a `name/` folder holding `name.mod` and `name.bar`; Durendal refuses to load it otherwise and says which file is missing. BREW SDK headers are expected in `brew11/extracted_headers/Inc`.
 
 ```bash
 mkdir build && cd build

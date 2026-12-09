@@ -29,26 +29,35 @@ static fs::path FindByExt(const fs::path& dir, const std::string& ext, bool recu
     return stem.empty() ? any : fs::path();
 }
 
+// Required layout (BREW applet directory):
+//   <dir>/<name>.mif
+//   <dir>/<name>/<name>.mod
+//   <dir>/<name>/<name>.bar
+// Missing any of them is an error; `error` says which.
+static fs::path FindCI(const fs::path& dir, const std::string& file) {
+    std::error_code ec;
+    for (auto& e : fs::directory_iterator(dir, ec)) if (Lower(e.path().filename().string()) == Lower(file)) return e.path();
+    return {};
+}
+
 GameFiles FindGame(const std::string& input) {
     GameFiles g;
     fs::path p = fs::absolute(input);
     std::error_code ec;
-    fs::path dir, mif, mod;
-    if (fs::is_directory(p, ec)) { dir = p; }
-    else {
-        std::string ext = Lower(p.extension().string());
-        dir = p.parent_path();
-        if (ext == ".mif") mif = p; else if (ext == ".mod") mod = p; else return g;
-    }
-    if (mif.empty()) mif = FindByExt(mod.empty() ? dir : mod.parent_path().parent_path(), ".mif", false);
-    if (mif.empty() && !mod.empty()) mif = FindByExt(mod.parent_path(), ".mif", false);
-    std::string stem = mif.empty() ? mod.stem().string() : mif.stem().string();
-    if (mod.empty()) {
-        mod = FindByExt(dir, ".mod", true, stem);
-        if (mod.empty()) mod = FindByExt(dir / stem, ".mod", false);
-    }
-    if (mif.empty() || mod.empty()) return g;
-    g.mif = mif.string(); g.mod = mod.string(); g.name = stem; g.ok = true;
+    fs::path mif;
+    if (fs::is_directory(p, ec)) {
+        for (auto& e : fs::directory_iterator(p, ec)) if (Lower(e.path().extension().string()) == ".mif") { mif = e.path(); break; }
+        if (mif.empty()) { g.error = "no .mif file in folder '" + p.string() + "'"; return g; }
+    } else if (Lower(p.extension().string()) == ".mif") mif = p;
+    else { g.error = "'" + p.string() + "' is not a .mif file or a folder (open the game's .mif)"; return g; }
+    if (!fs::exists(mif, ec)) { g.error = "'" + mif.string() + "' does not exist"; return g; }
+    std::string stem = mif.stem().string();
+    fs::path folder = FindCI(mif.parent_path(), stem);
+    if (folder.empty() || !fs::is_directory(folder, ec)) { g.error = "missing folder '" + stem + "/' next to " + mif.filename().string(); return g; }
+    fs::path mod = FindCI(folder, stem + ".mod"), bar = FindCI(folder, stem + ".bar");
+    if (mod.empty()) { g.error = "missing " + stem + "/" + stem + ".mod"; return g; }
+    if (bar.empty()) { g.error = "missing " + stem + "/" + stem + ".bar"; return g; }
+    g.mif = mif.string(); g.mod = mod.string(); g.bar = bar.string(); g.name = stem; g.ok = true;
     return g;
 }
 

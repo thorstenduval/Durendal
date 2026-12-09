@@ -10,7 +10,7 @@ static void Usage() {
     std::puts(
 "Durendal - BREW 1.1 emulator for macOS\n"
 "\n"
-"usage: durendal [options] [game.mif | game.mod | game-folder]\n"
+"usage: durendal [options] [game.mif | game-folder]\n"
 "\n"
 "  --device WxH[:depth]   screen size reported to the applet (default 120x160)\n"
 "  --scale N              initial window zoom (default 3)\n"
