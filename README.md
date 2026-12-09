@@ -1,30 +1,33 @@
 # Durendal
 
-> **Work in progress** — Durendal is an early-stage emulator. Expect incomplete API coverage and rough edges.
-
-Durendal is an emulator engine for the Qualcomm BREW (Binary Runtime Environment for Wireless) mobile platform, enabling classic mobile games and applications (such as JAMDAT Bowling) to run locally on modern macOS machines. It emulates the ARM CPU utilizing the Unicorn engine and bridges BREW system calls via a High-Level Emulation (HLE) layer.
-
----
+A BREW 1.1 emulator for macOS. ARM/Thumb guest code runs on [Unicorn](https://www.unicorn-engine.org/); the BREW API is implemented in C++/Objective-C++ on top of Apple's Core frameworks (CoreGraphics, CoreText, ImageIO, AVFoundation, AppKit). Tested with JAMDAT Bowling.
 
 ## Features
+- **Runtime**: guest memory map and heap, HLE trampolines, COM-style interface objects. Interface vtables are generated straight from the SDK headers (`tools/gen_vtables.py`), so slot order always matches the SDK.
+- **BREW API**: IShell (timers, resources, prefs, prompts/message boxes), IDisplay, IImage (BMP/PNG/GIF/JPEG via ImageIO, magenta transparency), IFileMgr/IFile (sandboxed), ISoundPlayer/ISound (MIDI/MP3/WAV), IHeap, ITAPI, and the full `AEEHelperFuncs` stdlib table.
+- **Resources**: `.mif`/`.bar` parser, applet discovery from a `.mif`, `.mod` or folder.
+- **UI**: window with LCD and clickable keypad, keyboard mapping, drag-and-drop, zoom 1–6×, smooth/nearest scaling, screen-size presets, pause, restart, 0.5–4× speed, mute, screenshots (file/clipboard), log window, API trace and call-count profiler, per-applet storage in `~/Library/Application Support/Durendal`.
+- **Headless mode** with a deterministic virtual clock, scripted keys and screenshots, for testing.
 
-- **ARM Emulation**: CPU execution environment powered by the Unicorn engine.
-- **BREW HLE Bridge**: High-level implementation of BREW APIs, dynamic loader structures, and applet lifecycle management.
-- **Asset Parsing**: Custom parsers for mobile files like `.mod` (executables), `.mif` (app info metadata), and `.bar` (resource archives).
-- **CMake Build Pipeline**: Easily compiled with standard makefiles and modern C++ compilers.
-
----
-
-## Building
-
-Requires `cmake`, `pkg-config`, and the `sdl2` and `unicorn` libraries (e.g. via Homebrew or MacPorts). BREW SDK headers are expected at `brew11/extracted_headers/Inc` (tracked in this repo).
+## Build
+Requires CMake, pkg-config, Unicorn 2 (e.g. `port install unicorn`) and the Xcode command line tools. BREW SDK headers are expected in `brew11/extracted_headers/Inc`.
 
 ```bash
 mkdir build && cd build
-cmake ..
-make
+PKG_CONFIG_PATH=/opt/local/lib/pkgconfig cmake .. && make
+./durendal "../jamdat bowling/bowling.mif"
 ```
 
-## License
+## Keys
+Arrows = d-pad, Return/Space = OK, Q/W = soft keys, Backspace = CLR, Esc = END, 0–9, `*`, `#`.
 
+## Headless testing
+```bash
+./durendal --headless --mute --run-ms 24000 \
+  --keys "9500:select,12500:select,14000:select" \
+  --shot-at "20000:shot.png" "../jamdat bowling/bowling.mif"
+```
+`--keys`/`--shot-at` also work in the GUI. See `durendal --help`.
+
+## License
 MIT — see [LICENSE](LICENSE).

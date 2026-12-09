@@ -1,31 +1,44 @@
 cmake_minimum_required(VERSION 3.15)
-project(Durendal CXX)
+project(Durendal CXX OBJCXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-# Add source directory to include path
-include_directories(${CMAKE_CURRENT_SOURCE_DIR}/src)
-include_directories(${CMAKE_CURRENT_SOURCE_DIR}/brew11/extracted_headers/Inc)
-
-# Mac-specific search paths
-if(APPLE)
-    include_directories(/opt/local/include /opt/homebrew/include /usr/local/include)
-    link_directories(/opt/local/lib /opt/homebrew/lib /usr/local/lib)
+set(CMAKE_OBJCXX_STANDARD 17)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
 endif()
 
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(SDL2 REQUIRED sdl2)
 pkg_check_modules(UNICORN REQUIRED unicorn)
 
-add_executable(durendal
-    src/main.cpp
-    src/Cpu/unicorn_cpu.cpp
-    src/Loader/bar_parser.cpp
-    src/Loader/mif_parser.cpp
-    src/Loader/mod_loader.cpp
-    src/Bridge/hle_bridge.cpp
-)
+# Regenerate interface vtable layouts from the SDK headers when they change.
+set(SDK_INC ${CMAKE_SOURCE_DIR}/brew11/extracted_headers/Inc)
+if(EXISTS ${SDK_INC}/AEE.h)
+  add_custom_command(OUTPUT ${CMAKE_SOURCE_DIR}/src/Brew/Vtables.inc ${CMAKE_SOURCE_DIR}/src/Brew/HelperNames.inc
+    COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/gen_vtables.py ${SDK_INC} ${CMAKE_SOURCE_DIR}/src/Brew/Vtables.inc
+    DEPENDS ${CMAKE_SOURCE_DIR}/tools/gen_vtables.py ${SDK_INC}/AEE.h ${SDK_INC}/AEEShell.h
+    COMMENT "Generating BREW vtable layouts")
+endif()
 
-target_include_directories(durendal PRIVATE ${SDL2_INCLUDE_DIRS} ${UNICORN_INCLUDE_DIRS})
-target_link_libraries(durendal PRIVATE ${SDL2_LIBRARIES} ${UNICORN_LIBRARIES})
+add_executable(durendal
+  src/main.mm
+  src/Core/Cpu.cpp
+  src/Brew/Runtime.cpp
+  src/Brew/Helpers.cpp
+  src/Brew/Shell.cpp
+  src/Brew/Files.cpp
+  src/Brew/Misc.cpp
+  src/Brew/Bar.cpp
+  src/Brew/Game.cpp
+  src/Platform/Display.mm
+  src/Platform/Sound.mm
+  src/Platform/Headless.cpp
+  src/Platform/App.mm
+)
+target_include_directories(durendal PRIVATE src ${UNICORN_INCLUDE_DIRS})
+target_link_directories(durendal PRIVATE ${UNICORN_LIBRARY_DIRS})
+target_link_libraries(durendal PRIVATE ${UNICORN_LIBRARIES}
+  "-framework Cocoa" "-framework CoreGraphics" "-framework CoreText" "-framework ImageIO"
+  "-framework AVFoundation" "-framework AudioToolbox" "-framework QuartzCore" "-framework CoreFoundation" "-framework UniformTypeIdentifiers")
+target_compile_options(durendal PRIVATE -Wall -Wno-unused-lambda-capture -Wno-deprecated-declarations)
+set_source_files_properties(src/main.mm src/Platform/Display.mm src/Platform/Sound.mm src/Platform/App.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
