@@ -15,7 +15,7 @@ Requires CMake, pkg-config, Unicorn 2 (e.g. `port install unicorn`) and the Xcod
 ```bash
 mkdir build && cd build
 PKG_CONFIG_PATH=/opt/local/lib/pkgconfig cmake .. && make
-./durendal "../jamdat bowling/bowling.mif"
+./durendal /path/to/game.mif
 ```
 
 ## Keys
@@ -25,7 +25,7 @@ Arrows = d-pad, Return/Space = OK, Q/W = soft keys, Backspace = CLR, Esc = END, 
 ```bash
 ./durendal --headless --mute --run-ms 24000 \
   --keys "9500:select,12500:select,14000:select" \
-  --shot-at "20000:shot.png" "../jamdat bowling/bowling.mif"
+  --shot-at "20000:shot.png" /path/to/game.mif
 ```
 `--keys`/`--shot-at` also work in the GUI. See `durendal --help`.
 
