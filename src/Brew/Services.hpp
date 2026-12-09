@@ -32,6 +32,10 @@ public:
     void FrameRect(int x, int y, int w, int h, uint32_t rgbval);
     void InvertRect(int x, int y, int w, int h);
     void DrawLine(int x0, int y0, int x1, int y1, uint32_t rgbval);
+    // Ellipse inscribed in the box; arc/pie use degrees (0 = east, counter-clockwise).
+    void DrawEllipse(int x, int y, int w, int h, uint32_t stroke, uint32_t fill, bool doFill, bool doStroke);
+    void DrawArc(int cx, int cy, int r, int startDeg, int sweepDeg, bool pie, uint32_t stroke, uint32_t fill, bool doFill, bool doStroke);
+    void DrawPoly(const std::vector<std::pair<int,int>>& pts, bool closed, uint32_t stroke, uint32_t fill, bool doFill, bool doStroke);
     // font: AEE_FONT_*. Returns width in pixels.
     int MeasureText(int font, const std::u16string& s, int maxWidth = -1, int* fits = nullptr);
     void FontMetrics(int font, int* ascent, int* descent);
@@ -113,5 +117,7 @@ void InstallDisplay(Runtime& rt);
 void InstallFiles(Runtime& rt);
 void InstallSound(Runtime& rt);
 void InstallMisc(Runtime& rt);
+void InstallGraphics(Runtime& rt);
+void InstallDatabase(Runtime& rt);
 
 } // namespace durendal

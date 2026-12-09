@@ -4,7 +4,7 @@ A BREW 1.1 emulator for macOS. ARM/Thumb guest code runs on [Unicorn](https://ww
 
 ## Features
 - **Runtime**: guest memory map and heap, HLE trampolines, COM-style interface objects. Interface vtables are generated straight from the SDK headers (`tools/gen_vtables.py`), so slot order always matches the SDK.
-- **BREW API**: IShell (timers, resources, prefs, prompts/message boxes), IDisplay, IImage (BMP/PNG/GIF/JPEG via ImageIO, magenta transparency), IFileMgr/IFile (sandboxed), ISoundPlayer/ISound (MIDI/MP3/WAV), IHeap, ITAPI, and the full `AEEHelperFuncs` stdlib table.
+- **BREW API**: IShell (timers, resources, prefs, prompts/message boxes), IDisplay, IImage (BMP/PNG/GIF/JPEG via ImageIO, magenta transparency), IFileMgr/IFile (sandboxed), ISoundPlayer/ISound (MIDI/MP3/WAV), IGraphics, IDBMgr/IDatabase/IDBRecord (persistent record DBs), native-bitmap BitBlt, IHeap, ITAPI, and the full `AEEHelperFuncs` stdlib table.
 - **Resources**: `.mif`/`.bar` parser, applet discovery from a `.mif`, `.mod` or folder.
 - **UI**: window with LCD and clickable keypad, keyboard mapping, drag-and-drop, zoom 1–6×, smooth/nearest scaling, screen-size presets, pause, restart, 0.5–4× speed, mute, screenshots (file/clipboard), log window, API trace and call-count profiler, per-applet storage in `~/Library/Application Support/Durendal`.
 - **Headless mode** with a deterministic virtual clock, scripted keys and screenshots, for testing.
@@ -31,3 +31,6 @@ Arrows = d-pad, Return/Space = OK, Q/W = soft keys, Backspace = CLR, Esc = END, 
 
 ## License
 MIT — see [LICENSE](LICENSE).
+
+## Self-test applet
+`tests/selftest/build.sh` builds a tiny ARM applet (needs `arm-none-eabi-gcc`) that checks IGraphics, IDBMgr, IFile and native BitBlt; run it headless and expect a row of green squares.

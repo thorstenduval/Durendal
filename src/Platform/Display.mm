@@ -116,6 +116,37 @@ void Display::DrawLine(int x0, int y0, int x1, int y1, uint32_t rgb) {
     CGColorRelease(c);
 }
 
+static void Paint(CGContextRef c, CGColorSpaceRef cs, bool doFill, uint32_t fill, bool doStroke, uint32_t stroke) {
+    CGColorRef f = MakeColor(cs, fill), s = MakeColor(cs, stroke);
+    CGContextSetFillColorWithColor(c, f); CGContextSetStrokeColorWithColor(c, s);
+    CGContextSetLineWidth(c, 1);
+    CGContextDrawPath(c, doFill && doStroke ? kCGPathFillStroke : doFill ? kCGPathFill : kCGPathStroke);
+    CGColorRelease(f); CGColorRelease(s);
+}
+void Display::DrawEllipse(int x, int y, int w, int h, uint32_t stroke, uint32_t fill, bool doFill, bool doStroke) {
+    CGContextSetShouldAntialias(p_->ctx, true);
+    CGContextAddEllipseInRect(p_->ctx, CGRectMake(x + 0.5, y + 0.5, w - 1, h - 1));
+    Paint(p_->ctx, p_->cs, doFill, fill, doStroke, stroke);
+    CGContextSetShouldAntialias(p_->ctx, false);
+}
+void Display::DrawArc(int cx, int cy, int r, int start, int sweep, bool pie, uint32_t stroke, uint32_t fill, bool doFill, bool doStroke) {
+    CGContextSetShouldAntialias(p_->ctx, true);
+    // y axis points down, so counter-clockwise on screen = clockwise in this flipped context.
+    CGFloat a0 = -start * M_PI / 180.0, a1 = -(start + sweep) * M_PI / 180.0;
+    if (pie) CGContextMoveToPoint(p_->ctx, cx + 0.5, cy + 0.5);
+    CGContextAddArc(p_->ctx, cx + 0.5, cy + 0.5, r, a0, a1, sweep > 0);
+    if (pie) CGContextClosePath(p_->ctx);
+    Paint(p_->ctx, p_->cs, doFill && pie, fill, doStroke, stroke);
+    CGContextSetShouldAntialias(p_->ctx, false);
+}
+void Display::DrawPoly(const std::vector<std::pair<int,int>>& pts, bool closed, uint32_t stroke, uint32_t fill, bool doFill, bool doStroke) {
+    if (pts.size() < 2) return;
+    CGContextMoveToPoint(p_->ctx, pts[0].first + 0.5, pts[0].second + 0.5);
+    for (size_t i = 1; i < pts.size(); i++) CGContextAddLineToPoint(p_->ctx, pts[i].first + 0.5, pts[i].second + 0.5);
+    if (closed) CGContextClosePath(p_->ctx);
+    Paint(p_->ctx, p_->cs, doFill && closed, fill, doStroke, stroke);
+}
+
 // ---------------------------------------------------------------- text
 static CTLineRef MakeLine(CTFontRef font, const std::u16string& s) {
     CFStringRef str = CFStringCreateWithCharacters(nullptr, (const UniChar*)s.data(), s.size());
@@ -400,7 +431,76 @@ void BindDisplayMethods(Object& o, Runtime& rt, Display& D) {
         R->WriteU16(a.u(1), (uint16_t)(x + inset)); R->WriteU16(a.u(1) + 2, (uint16_t)(y + inset));
         R->WriteU16(a.u(1) + 4, (uint16_t)(w - 2 * inset)); R->WriteU16(a.u(1) + 6, (uint16_t)(h - 2 * inset));
         return (uint32_t)inset; });
-    o.On("BitBlt", [R](Args&) { R->Log("[display] IDISPLAY_BitBlt with a native bitmap is not supported"); return 0u; });
+    o.On("BitBlt", [R, P](Args& a) {
+        // (po, xd, yd, cx, cy, pbm, xs, ys, rop). A native bitmap here is the IBitmap-less device format:
+        // we accept AEEBitmap-style headers {u16 cx, cy, u16 depth(bpp), u16 pitch, ptr pixels}.
+        uint32_t bm = a.u(5);
+        if (!bm) return 0u;
+        int bw = R->ReadU16(bm), bh = R->ReadU16(bm + 2), bpp = R->ReadU16(bm + 4), pitch = R->ReadU16(bm + 6);
+        uint32_t px = R->ReadU32(bm + 8);
+        if (!px || (bpp != 16 && bpp != 32 && bpp != 8) || bw <= 0 || bh <= 0) { R->Log("[display] BitBlt: unsupported bitmap (%dx%d, %d bpp)", bw, bh, bpp); return 0u; }
+        int xs = a.s(6);
+        int ysrc = a.s(7), cx = std::min(a.s(3), bw - xs), cy = std::min(a.s(4), bh - ysrc);
+        for (int y = 0; y < cy; y++) for (int x = 0; x < cx; x++) {
+            uint32_t rgb;
+            uint32_t base = px + (ysrc + y) * pitch;
+            if (bpp == 16) { uint16_t v = R->ReadU16(base + 2 * (xs + x)); rgb = RGBV(((v >> 11) & 31) * 255 / 31, ((v >> 5) & 63) * 255 / 63, (v & 31) * 255 / 31); }
+            else if (bpp == 32) { uint32_t v = R->ReadU32(base + 4 * (xs + x)); rgb = RGBV((v >> 16) & 255, (v >> 8) & 255, v & 255); }
+            else { uint8_t g = R->ReadU8(base + xs + x); rgb = RGBV(g, g, g); }
+            P->FillRect(a.s(1) + x, a.s(2) + y, 1, 1, rgb);
+        }
+        return 0u; });
+}
+
+// ================================================================== IGraphics
+void InstallGraphics(Runtime& rt) {
+    Runtime* R = &rt;
+    rt.RegisterClass(0x01002001 /*AEECLSID_GRAPHICS*/, [R] {
+        struct St { uint32_t stroke = 0, fill = 0, bg = RGBV(255, 255, 255); bool doFill = false; int pt = 1; int tx = 0, ty = 0; int vx = 0, vy = 0; };
+        auto st = std::make_shared<St>();
+        auto o = std::make_shared<Object>(*R, "IGraphics");
+        Display* D = R->display();
+        auto s16 = [R](uint32_t p, int i) { return (int)(int16_t)R->ReadU16(p + 2 * i); };
+        auto rgb = [](Args& a) { return RGBV(a.u(1) & 255, a.u(2) & 255, a.u(3) & 255); };
+        auto X = [st](int x) { return x + st->vx + st->tx; };
+        auto Y = [st](int y) { return y + st->vy + st->ty; };
+        o->On("SetBackground", [st, rgb](Args& a) { uint32_t old = st->bg; st->bg = rgb(a); return old; });
+        o->On("SetColor", [st, rgb](Args& a) { uint32_t old = st->stroke; st->stroke = rgb(a); return old; });
+        o->On("SetFillColor", [st, rgb](Args& a) { uint32_t old = st->fill; st->fill = rgb(a); return old; });
+        o->On("SetFillMode", [st](Args& a) { bool old = st->doFill; st->doFill = a.u(1) & 1; return (uint32_t)old; });
+        o->On("GetFillMode", [st](Args&) { return (uint32_t)st->doFill; });
+        o->On("SetPointSize", [st](Args& a) { int old = st->pt; st->pt = std::max<int>(1, a.u(1) & 255); return (uint32_t)old; });
+        o->On("GetPointSize", [st](Args&) { return (uint32_t)st->pt; });
+        o->On("GetColorDepth", [R](Args&) { return (uint32_t)R->device().depth; });
+        o->On("SetViewport", [R, st](Args& a) { if (a.u(1)) { st->vx = (int16_t)R->ReadU16(a.u(1)); st->vy = (int16_t)R->ReadU16(a.u(1) + 2); } else st->vx = st->vy = 0; return 1u; });
+        o->On("ClearViewport", [D, st](Args&) { D->FillRect(0, 0, D->width(), D->height(), st->bg); return 0u; });
+        o->On("Translate", [st](Args& a) { st->tx += a.s(1); st->ty += a.s(2); return 0u; });
+        o->On("Pan", [st](Args& a) { st->tx += a.s(1); st->ty += a.s(2); return 0u; });
+        o->On("Update", [D](Args&) { D->Present(); return 0u; });
+        o->On("EnableDoubleBuffer", [](Args&) { return 1u; });
+        o->On("DrawPoint", [R, D, st, X, Y, s16](Args& a) { D->FillRect(X(s16(a.u(1), 0)), Y(s16(a.u(1), 1)), st->pt, st->pt, st->stroke); return (uint32_t)SUCCESS; });
+        o->On("DrawLine", [D, st, X, Y, s16](Args& a) { uint32_t p = a.u(1); D->DrawLine(X(s16(p, 0)), Y(s16(p, 1)), X(s16(p, 2)), Y(s16(p, 3)), st->stroke); return (uint32_t)SUCCESS; });
+        o->On("DrawRect", [D, st, X, Y, s16](Args& a) { uint32_t p = a.u(1); int x = X(s16(p, 0)), y = Y(s16(p, 1)), w = s16(p, 2), h = s16(p, 3);
+            if (st->doFill) D->FillRect(x, y, w, h, st->fill); D->FrameRect(x, y, w, h, st->stroke); return (uint32_t)SUCCESS; });
+        o->On("ClearRect", [D, st, X, Y, s16](Args& a) { uint32_t p = a.u(1); D->FillRect(X(s16(p, 0)), Y(s16(p, 1)), s16(p, 2), s16(p, 3), st->bg); return 0u; });
+        o->On("DrawCircle", [D, st, X, Y, s16](Args& a) { uint32_t p = a.u(1); int r = s16(p, 2); D->DrawEllipse(X(s16(p, 0)) - r, Y(s16(p, 1)) - r, 2 * r, 2 * r, st->stroke, st->fill, st->doFill, true); return (uint32_t)SUCCESS; });
+        o->On("DrawEllipse", [D, st, X, Y, s16](Args& a) { uint32_t p = a.u(1); int wx = s16(p, 2), wy = s16(p, 3); D->DrawEllipse(X(s16(p, 0)) - wx, Y(s16(p, 1)) - wy, 2 * wx, 2 * wy, st->stroke, st->fill, st->doFill, true); return (uint32_t)SUCCESS; });
+        auto arc = [D, st, X, Y, s16](Args& a, bool pie) { uint32_t p = a.u(1); D->DrawArc(X(s16(p, 0)), Y(s16(p, 1)), s16(p, 2), s16(p, 3), s16(p, 4), pie, st->stroke, st->fill, st->doFill, true); return (uint32_t)SUCCESS; };
+        o->On("DrawArc", [arc](Args& a) { return arc(a, false); });
+        o->On("DrawPie", [arc](Args& a) { return arc(a, true); });
+        o->On("DrawTriangle", [D, st, X, Y, s16](Args& a) { uint32_t p = a.u(1);
+            D->DrawPoly({{X(s16(p, 0)), Y(s16(p, 1))}, {X(s16(p, 2)), Y(s16(p, 3))}, {X(s16(p, 4)), Y(s16(p, 5))}}, true, st->stroke, st->fill, st->doFill, true); return (uint32_t)SUCCESS; });
+        auto poly = [R, D, st, X, Y, s16](Args& a, bool closed) {
+            uint32_t p = a.u(1); int n = s16(p, 0); uint32_t pts = R->ReadU32(p + 4);   // {int16 len; AEEPoint* points}
+            std::vector<std::pair<int, int>> v;
+            for (int i = 0; i < n; i++) v.push_back({X(s16(pts + 4 * i, 0)), Y(s16(pts + 4 * i, 1))});
+            D->DrawPoly(v, closed, st->stroke, st->fill, st->doFill, true); return (uint32_t)SUCCESS; };
+        o->On("DrawPolygon", [poly](Args& a) { return poly(a, true); });
+        o->On("DrawPolyline", [poly](Args& a) { return poly(a, false); });
+        for (const char* m : {"GetBackground", "GetColor", "GetFillColor", "SetClip", "GetClip", "GetViewport", "SetPaintMode", "GetPaintMode", "StretchBlt", "SetAlgorithmHint", "GetAlgorithmHint"})
+            o->On(m, [](Args&) { return 0u; });
+        return o;
+    });
 }
 
 } // namespace durendal

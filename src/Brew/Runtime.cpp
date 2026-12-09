@@ -445,6 +445,8 @@ void InstallServices(Runtime& rt) {
     InstallFiles(rt);
     InstallSound(rt);
     InstallMisc(rt);
+    InstallGraphics(rt);
+    InstallDatabase(rt);
     InstallShell(rt);
 }
 

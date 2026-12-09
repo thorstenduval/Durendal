@@ -56,6 +56,7 @@ int RunHeadless(Options o) {
         rt.Pump();
         for (auto& s : shots) if (s.at <= t && !s.path.empty()) { rt.display()->SavePNG(s.path); std::printf("[shot] %s @%llums\n", s.path.c_str(), (unsigned long long)t); s.path.clear(); }
     }
+    if (rt.running()) rt.Stop();   // deliver EVT_APP_STOP so the applet can save its state
     int rc = 0;
     if (!rt.fatal_reason().empty()) { std::printf("[result] FATAL: %s\n", rt.fatal_reason().c_str()); rc = 3; }
     else std::printf("[result] ran %llu ms, %llu frames, %llu guest calls%s\n", (unsigned long long)rt.NowMs(),
