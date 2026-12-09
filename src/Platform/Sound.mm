@@ -45,12 +45,14 @@ int SoundEngine::Play(const std::vector<uint8_t>& data, Kind kind, float volume,
             v.mp = [[AVMIDIPlayer alloc] initWithData:nd soundBankURL:nil error:&err];
             if (!v.mp) { rt_.Log("[sound] cannot create MIDI player: %s", err.localizedDescription.UTF8String); return 0; }
             [v.mp prepareToPlay];
-            if (!p_->globalPause) { [v.mp play:nil]; v.midiStarted = true; }
+            if (!p_->globalPause && !muted) { [v.mp play:nil]; v.midiStarted = true; }   // AVMIDIPlayer has no volume: muted means not started
+            rt_.Log("[sound] MIDI %zu bytes, %.1fs%s", data.size(), v.mp.duration, muted ? " (muted)" : "");
         } else {
             v.ap = [[AVAudioPlayer alloc] initWithData:nd error:&err];
             if (!v.ap) { rt_.Log("[sound] cannot decode audio: %s", err.localizedDescription.UTF8String); return 0; }
             v.ap.volume = vol; v.ap.numberOfLoops = loops;
             [v.ap prepareToPlay];
+            rt_.Log("[sound] audio %zu bytes, %.1fs%s", data.size(), v.ap.duration, muted ? " (muted)" : "");
             if (!p_->globalPause) [v.ap play];
         }
         v.startMs = rt_.NowMs(); v.durMs = (uint64_t)((v.ap ? v.ap.duration : v.mp.duration) * 1000);
