@@ -29,6 +29,7 @@ add_executable(durendal
   src/Brew/Files.cpp
   src/Brew/Misc.cpp
   src/Brew/Database.cpp
+  src/Brew/Controls.cpp
   src/Brew/Bar.cpp
   src/Brew/Game.cpp
   src/Platform/Display.mm

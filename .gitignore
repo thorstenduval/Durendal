@@ -34,3 +34,5 @@ brew11/extracted_headers/*
 !brew11/extracted_headers/Inc/
 tests/selftest/*.o
 tests/selftest/*.elf
+tests/ctltest/*.o
+tests/ctltest/*.elf

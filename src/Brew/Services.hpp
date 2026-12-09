@@ -118,6 +118,7 @@ void InstallFiles(Runtime& rt);
 void InstallSound(Runtime& rt);
 void InstallMisc(Runtime& rt);
 void InstallGraphics(Runtime& rt);
+void InstallControls(Runtime& rt);
 void InstallDatabase(Runtime& rt);
 
 } // namespace durendal
