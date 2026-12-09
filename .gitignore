@@ -27,11 +27,12 @@ Icon\r
 build/
 *.log
 
-# BREW SDK bulk (only extracted_headers/Inc is tracked)
-brew11/*
-!brew11/extracted_headers/
-brew11/extracted_headers/*
-!brew11/extracted_headers/Inc/
+# Proprietary material: never commit (BREW SDK, games/ROMs)
+brew11/
+jamdat bowling/
+games/
+*.mod.bak
+
 tests/selftest/*.o
 tests/selftest/*.elf
 tests/ctltest/*.o
